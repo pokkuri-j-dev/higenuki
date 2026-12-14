@@ -1,12 +1,10 @@
-
-
 window.onerror = (m, s, l) => { const e = document.getElementById('err'); e.style.display = 'block'; e.textContent = m + ' (L' + l + ')'; };
 const $ = id => document.getElementById(id);
 
 const scE = $('sc'), bsE = $('bs'), hud = $('hud'), mb = $('mb'), mt = $('mt'), fxBar = $('fxBar');
 const beautyWrap = $('beautyWrap'), beautyBar = $('beautyBar'), beautyTxt = $('beautyTxt');
 const ov = $('ov'), tt = $('tt'), rl = $('rl'), ds = $('ds'), rkB = $('rkB'), rkL = $('rkL');
-const db = $('db'), cd = $('cd'), bS = $('bS'), bSFill = $('bSFill'), bSTxt = $('bSTxt'), bT = $('bT');
+const db = $('db'), cd = $('cd'), bS = $('bS'), bSFill = $('bSFill'), bSTxt = $('bSTxt'), bT = $('bT'), bX = $('bX');
 const sWrap = $('sWrap'), spBox = $('spBox'), cr = $('cr'), btnRow = $('btnRow');
 const charSel = $('charSel'), charName = $('charName'), charDesc = $('charDesc');
 const totalBox = $('totalBox'), totalVal = $('totalVal'), totalFill = $('totalFill'), totalNext = $('totalNext'), unlockBanner = $('unlockBanner');
@@ -78,6 +76,86 @@ function switchToUnlocked() {
   }
 }
 
+async function shareToX() {
+  const rkTxt = newRkIdx >= 0 ? `（${newRkIdx + 1}位ランクイン！）` : '';
+  const text = `【無限ヒゲ抜き】${curChar().name}で ${sc}点（最大${maxCmb}コンボ）を記録したよ！${rkTxt}\n#無限ヒゲ抜き #PokkuriJgames`;
+  const url = location.protocol.startsWith('http') ? location.href : '';
+  const fallbackUrl = 'https://x.com/intent/tweet?text=' + encodeURIComponent(text) + (url ? '&url=' + encodeURIComponent(url) : '');
+
+  // スマホ等の画像付き共有（navigator.share）に非対応なら即座にX投稿画面を開く（ポップアップブロック対策）
+  if (!navigator.share || !navigator.canShare) {
+    window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  try {
+    // 1. PixiJSのゲーム画面（ヒゲだるま）をCanvasに抽出
+    const pixiCv = app.renderer.extract.canvas(mainContainer);
+
+    // 2. 合成用のリザルトカードCanvasを作成（720x1280の高画質）
+    const cv = document.createElement('canvas');
+    cv.width = GAME_W * 2;
+    cv.height = GAME_H * 2;
+    const ctx = cv.getContext('2d');
+
+    // 背景にヒゲだるまを描画
+    ctx.fillStyle = '#111';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(pixiCv, 0, 0, cv.width, cv.height);
+
+    // 上部タイトル帯
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    ctx.fillRect(0, 0, cv.width, 130);
+    ctx.textAlign = 'center';
+    ctx.font = '900 54px sans-serif';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#b71c1c';
+    ctx.strokeText('無限ヒゲ抜き', cv.width / 2, 76);
+    ctx.fillStyle = '#ffd700';
+    ctx.fillText('無限ヒゲ抜き', cv.width / 2, 76);
+
+    ctx.font = 'bold 26px sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(curChar().name, cv.width / 2, 114);
+
+    // 下部スコア帯
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+    ctx.fillRect(0, cv.height - 230, cv.width, 230);
+
+    ctx.font = '900 68px sans-serif';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#000';
+    ctx.strokeText(`SCORE: ${sc}点`, cv.width / 2, cv.height - 135);
+    ctx.fillStyle = '#ffd700';
+    ctx.fillText(`SCORE: ${sc}点`, cv.width / 2, cv.height - 135);
+
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`MAX ${maxCmb} COMBO${rkTxt}`, cv.width / 2, cv.height - 80);
+
+    ctx.font = 'bold 22px monospace';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.fillText(BRAND, cv.width / 2, cv.height - 30);
+
+    // 3. 画像ファイル化してスマホの共有シートを起動
+    const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+    const file = new File([blob], 'higenuki_result.png', { type: 'image/png' });
+
+    if (navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        text: text + (url ? '\n' + url : ''),
+        files: [file]
+      });
+      return;
+    }
+  } catch (err) {
+    // ユーザーが共有をキャンセルしただけなら何もしない
+    if (err && err.name === 'AbortError') return;
+  }
+
+  // 画像共有が失敗したとき用のフォールバック
+  window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+}
 function updateBeautyUI() {
   const c = curChar();
   if (!c.hasBeautyMode) { beautyWrap.style.display = 'none'; return; }
@@ -298,7 +376,7 @@ function gameLoop(delta) {
   } else {
     faceSprite.filters = null;
     if (pn > 0) { faceSprite.texture = tex.pain; faceSprite.tint = 0xffb3b3; }
-    else if (gg >= 50 || md === 'over') { faceSprite.texture = tex.panic; faceSprite.tint = gg >= 80 ? 0xffcccc : 0xffffff; }
+    else if (gg >= 50 || md === 'over' || md === 'over_wait') { faceSprite.texture = tex.panic; faceSprite.tint = gg >= 80 ? 0xffcccc : 0xffffff; }
     else { faceSprite.texture = tex.stages[c.hasBeautyMode ? beautyLv : 0]; faceSprite.tint = 0xffffff; }
   }
 
@@ -362,14 +440,14 @@ function gameLoop(delta) {
   hairGraphics.clear();
   const blink = 0.45 + 0.55 * Math.abs(Math.sin(now * 0.014));
   bs.forEach(b => {
-    const r = b.len / b.max, isRipe = r >= 0.8 && md !== 'over', sk = b.ht > 0 ? (Math.random() - 0.5) * 6 : 0;
+    const r = b.len / b.max, isRipe = r >= 0.8 && md !== 'over' && md !== 'over_wait', sk = b.ht > 0 ? (Math.random() - 0.5) * 6 : 0;
     if (isRipe) { hairGraphics.lineStyle(0); hairGraphics.beginFill(0xff5252, blink * 0.42); hairGraphics.drawCircle(b.x, b.y, 8 + blink * 3); hairGraphics.endFill(); }
     const isRare = b.tp === 'rare';
     const th = b.tp === 'thick' ? b.th * (0.55 + 0.45 * (b.hp / b.mhp)) : isRare ? b.th : b.th + r * 1.4;
     const col = isRare ? 0xffd740 : b.tp === 'thick' ? (b.ht > 0 ? 0xff5252 : isRipe ? 0xd84315 : 0x4e342e) : (isRipe ? 0xe53935 : 0x212121);
     drawPopHair(hairGraphics, b.x, b.y, b.a, b.len, b.amp, b.frq, b.ph, th, col, isRare, isRipe, sk);
   });
-  if (md === 'over') goHairs.forEach(h => drawPopHair(hairGraphics, h.x, h.y, h.a, h.len, h.amp, h.frq, h.ph, h.th, h.col, false, false, 0));
+  if (md === 'over' || md === 'over_wait') goHairs.forEach(h => drawPopHair(hairGraphics, h.x, h.y, h.a, h.len, h.amp, h.frq, h.ph, h.th, h.col, false, false, 0));
   fl.forEach(f => drawPopHair(hairGraphics, f.x, f.y, f.rot, f.len, f.amp, f.frq, f.ph, f.th, f.tp === 'rare' ? 0xffd740 : f.tp === 'thick' ? 0x4e342e : 0x212121, f.tp === 'rare', false, 0));
   ps.forEach(p => drawPopPimple(hairGraphics, p));
   tr.forEach(t => { hairGraphics.lineStyle(4 * (t.l / t.ml), 0xffffff, t.l / t.ml); hairGraphics.moveTo(t.x1, t.y1); hairGraphics.lineTo(t.x2, t.y2); });
@@ -423,7 +501,7 @@ function setMode(m) {
   cdIds.forEach(clearTimeout); cdIds = []; cd.style.display = 'none';
   md = m; at = 0; stopBGM(); setShaverSound(false); vib(0);
   ov.className = m === 'demo' ? 'demo' : m === 'splash' ? 'splash' : '';
-  ov.style.display = (m === 'play' || m === 'ready') ? 'none' : 'flex';
+  ov.style.display = (m === 'play' || m === 'ready' || m === 'over_wait') ? 'none' : 'flex';
   spBox.style.display = m === 'splash' ? 'block' : 'none';
   btnRow.style.display = m === 'splash' ? 'none' : 'flex';
   hud.style.display = (m === 'play' || m === 'demo' || m === 'ready') ? 'block' : 'none';
@@ -437,6 +515,7 @@ function setMode(m) {
   totalBox.style.display = m === 'over' ? 'block' : 'none';
   if (m !== 'over') { $('nmBox').style.display = 'none'; unlockBanner.style.display = 'none'; }
   bT.style.display = m === 'over' ? 'inline-block' : 'none';
+  bX.style.display = m === 'over' ? 'inline-block' : 'none';
 
   if (m === 'title') { tt.textContent = '無限ヒゲ抜き'; resetF(); startBGM('title', () => md); }
   if (m === 'demo') {
@@ -466,7 +545,8 @@ function startCountdown() {
 }
 
 function gameOver() {
-  shakeAmount = 25; stopBGM(); setShaverSound(false); playGameOverVoice(); vib([100, 50, 150]);
+  setMode('over_wait');
+  shakeAmount = 25; playGameOverVoice(); vib([100, 50, 150]);
   goHairs = []; const cols = [0x212121, 0x2e2e2e, 0x3e2723, 0x1a1a1a];
   for (let i = 0; i < 220; i++) { const p = getPt(true); goHairs.push({ x: p.x, y: p.y, a: p.a + (Math.random() - 0.5) * 0.7, len: 45 + Math.random() * 95, amp: 2 + Math.random() * 3, frq: 0.1 + Math.random() * 0.06, ph: Math.random() * 6.28, th: 3.5 + Math.random() * 3.5, col: cols[i % 4] }); }
 
@@ -483,34 +563,39 @@ function gameOver() {
     rks.push(rec); rks.sort((a, b) => b.s - a.s); rks = rks.slice(0, 10);
     idx = rks.indexOf(rec); saveR(rks);
   }
-  newRkIdx = idx; setMode('over'); renderRank(); tt.textContent = 'ヒゲ達磨！';
-  ds.innerHTML = `スコア: <b style="font-size:22px;color:#ffd700">${sc}点</b>（最大 ${maxCmb} コンボ）` + (idx >= 0 ? `<br><span style="color:#ffd700">${idx + 1}位 ランクイン！</span>` : '');
-  if (idx >= 0) { $('nmIn').value = lastNm; $('nmBox').style.display = 'block'; }
+  newRkIdx = idx;
 
-  // 累計ポイントゲージ演出
-  const nextLocked = CHARS.find(c => totalPt < c.unlockPt);
-  totalVal.textContent = `${totalPt.toLocaleString()} pt (+${sc})`;
-  if (nextLocked) {
-    const prevPct = Math.min(100, (prevTotal / nextLocked.unlockPt) * 100);
-    const curPct = Math.min(100, (totalPt / nextLocked.unlockPt) * 100);
-    totalFill.style.transition = 'none'; totalFill.style.width = prevPct + '%';
-    totalNext.textContent = `次キャラまで あと ${(nextLocked.unlockPt - totalPt).toLocaleString()} pt`;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      totalFill.style.transition = 'width .9s cubic-bezier(.2,.8,.2,1)';
-      totalFill.style.width = curPct + '%';
-    }));
-  } else {
-    totalFill.style.width = '100%';
-    totalNext.textContent = '全キャラ解放済み！';
-  }
+  // 1.5秒間ヒゲだるまの顔を見せてからゲームオーバー画面を表示
+  cdIds.push(setTimeout(() => {
+    setMode('over'); renderRank(); tt.textContent = 'ヒゲ達磨！';
+    ds.innerHTML = `スコア: <b style="font-size:22px;color:#ffd700">${sc}点</b>（最大 ${maxCmb} コンボ）` + (idx >= 0 ? `<br><span style="color:#ffd700">${idx + 1}位 ランクイン！</span>` : '');
+    if (idx >= 0) { $('nmIn').value = lastNm; $('nmBox').style.display = 'block'; }
 
-  if (newlyUnlockedIdx >= 0) {
-    unlockBanner.style.display = 'block';
-    setTimeout(() => { sfx('up'); speakArcade('NEW CHARACTER UNLOCKED!', 1.25, 1.25); }, 450);
-  }
+    // 累計ポイントゲージ演出
+    const nextLocked = CHARS.find(c => totalPt < c.unlockPt);
+    totalVal.textContent = `${totalPt.toLocaleString()} pt (+${sc})`;
+    if (nextLocked) {
+      const prevPct = Math.min(100, (prevTotal / nextLocked.unlockPt) * 100);
+      const curPct = Math.min(100, (totalPt / nextLocked.unlockPt) * 100);
+      totalFill.style.transition = 'none'; totalFill.style.width = prevPct + '%';
+      totalNext.textContent = `次キャラまで あと ${(nextLocked.unlockPt - totalPt).toLocaleString()} pt`;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        totalFill.style.transition = 'width .9s cubic-bezier(.2,.8,.2,1)';
+        totalFill.style.width = curPct + '%';
+      }));
+    } else {
+      totalFill.style.width = '100%';
+      totalNext.textContent = '全キャラ解放済み！';
+    }
 
-  bS.disabled = bT.disabled = true;
-  setTimeout(() => { bT.disabled = false; updateCharUI(); }, 700);
+    if (newlyUnlockedIdx >= 0) {
+      unlockBanner.style.display = 'block';
+      setTimeout(() => { sfx('up'); speakArcade('NEW CHARACTER UNLOCKED!', 1.25, 1.25); }, 450);
+    }
+
+    bS.disabled = bT.disabled = true;
+    setTimeout(() => { bT.disabled = false; updateCharUI(); }, 700);
+  }, 1500));
 }
 
 window.onload = () => {
