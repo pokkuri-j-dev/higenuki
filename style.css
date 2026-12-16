@@ -78,3 +78,4 @@ button.locked{background:#37474f;box-shadow:0 4px 0 #1c2529;padding:11px 18px;fo
 
 #cr{display:none;position:absolute;bottom:8px;font:700 11px monospace;letter-spacing:1.5px;color:rgba(255,255,255,.75)}
 #err{position:absolute;top:0;left:0;right:0;background:red;color:#fff;font-size:12px;z-index:99;display:none;padding:4px}
+button.xBtn{background:#000;border:1.5px solid #555;box-shadow:0 4px 0 #222;font-size:15px;padding:12px 18px}

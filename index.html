@@ -3,12 +3,33 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-WMMVKDVX"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
+ <script>
+  (function() {
+    const p = new URLSearchParams(location.search);
+    if (p.get('dev') === '1') {
+      localStorage.setItem('ga_ignore', '1');
+      alert('開発者モードON：このブラウザはGA4にカウントされません');
+    } else if (p.get('dev') === '0') {
+      localStorage.removeItem('ga_ignore');
+      alert('開発者モードOFF：カウントを再開します');
+    }
+
+    // ローカル環境（Live Server等）か、開発者フラグがあればGTM自体を読み込まない
+    const isLocal = ['localhost', '127.0.0.1', ''].includes(location.hostname);
+    if (isLocal || localStorage.getItem('ga_ignore') === '1') return;
+
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function(){ dataLayer.push(arguments); };
+    gtag('js', new Date());
+    dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+
+    const s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-WMMVKDVX';
+    document.head.appendChild(s);
+  })();
 </script>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
 <title>無限ヒゲ抜き Ver.8.0</title>
@@ -84,8 +105,8 @@
           <span id="bSTxt">START</span>
         </button>
       </div>
-      <button id="bT" class="sub" type="button" style="display:none" onclick="event.stopPropagation();setMode('title')">タイトルへ</button>
-    </div>
+<button id="bT" class="sub" type="button" style="display:none" onclick="event.stopPropagation();setMode('title')">タイトルへ</button>
+      <button id="bX" class="xBtn" type="button" style="display:none" onclick="event.stopPropagation();shareToX()">𝕏 シェア</button>    </div>
 
     <div id="cr"></div>
   </div>
